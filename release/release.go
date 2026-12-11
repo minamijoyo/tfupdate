@@ -33,6 +33,10 @@ func Latest(ctx context.Context, r Release) (string, error) {
 // List returns a list of releases in semver order.
 // If preRelease is set to false, the result doesn't contain pre-releases.
 func List(ctx context.Context, r Release, maxLength int, preRelease bool) ([]string, error) {
+	if maxLength < 0 {
+		return nil, errors.New("maximum release list length must be non-negative")
+	}
+
 	res, err := r.ListReleases(ctx)
 	if err != nil {
 		return nil, err

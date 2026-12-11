@@ -123,6 +123,13 @@ func TestList(t *testing.T) {
 			ok:         true,
 		},
 		{
+			desc: "negative maxLength",
+			r: &mockRelease{
+				versions: []string{"0.3.0"},
+			},
+			maxLength: -1,
+		},
+		{
 			desc: "include pre-release",
 			r: &mockRelease{
 				versions: []string{"0.3.0", "0.2.0", "0.1.0", "0.1.1", "0.3.0-beta1", "0.3.0-beta2", "0.3.0-alpha1", "0.3.0-rc"},
