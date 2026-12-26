@@ -3,6 +3,8 @@ package release
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 )
 
@@ -40,13 +42,18 @@ type ReleaseDateResolver interface { // nolint revive exported
 // affects Terraform Registry but I think we should use the same strategy for
 // consistency. So we sort versions in semver order and find the latest non
 // pre-release.
-func Latest(ctx context.Context, r Release) (string, error) {
-	versions, err := List(ctx, r, 1, false)
+// If minReleaseAge is greater than 0, releases released within the duration
+// before now are ignored. See also List.
+func Latest(ctx context.Context, r Release, minReleaseAge time.Duration, now time.Time) (string, error) {
+	versions, err := List(ctx, r, 1, false, minReleaseAge, now)
 	if err != nil {
 		return "", err
 	}
 
 	if len(versions) == 0 {
+		if minReleaseAge > 0 {
+			return "", fmt.Errorf("no releases found (minimum release age: %s)", minReleaseAge)
+		}
 		return "", errors.New("no releases found")
 	}
 
@@ -55,7 +62,11 @@ func Latest(ctx context.Context, r Release) (string, error) {
 
 // List returns a list of releases in semver order.
 // If preRelease is set to false, the result doesn't contain pre-releases.
-func List(ctx context.Context, r Release, maxLength int, preRelease bool) ([]string, error) {
+// If minReleaseAge is greater than 0, the result doesn't contain releases
+// released within the duration before now. A release whose release date is
+// unknown is also excluded in this case, because we cannot confirm that it is
+// old enough.
+func List(ctx context.Context, r Release, maxLength int, preRelease bool, minReleaseAge time.Duration, now time.Time) ([]string, error) {
 	res, err := r.ListReleases(ctx)
 	if err != nil {
 		return nil, err
@@ -67,7 +78,51 @@ func List(ctx context.Context, r Release, maxLength int, preRelease bool) ([]str
 		rels = excludePreReleases(rels)
 	}
 
+	if minReleaseAge > 0 {
+		rels, err = excludeNewReleases(ctx, r, rels, maxLength, now.Add(-minReleaseAge))
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	releases := fromCandidates(rels)
 	start := len(releases) - minInt(maxLength, len(releases))
 	return releases[start:], nil
+}
+
+// excludeNewReleases excludes releases released after a given cutoff time.
+// A release whose release date is unknown is also excluded.
+// The candidates must be sorted in ascending order and the result keeps the
+// order. To avoid resolving release dates unnecessarily, it checks from the
+// newest version and stops as soon as maxLength releases have been found, so
+// the result contains at most maxLength releases.
+// Note that we cannot assume that release dates are in the same order as
+// versions (e.g. a patch release for an old minor version), so we check each
+// candidate individually.
+func excludeNewReleases(ctx context.Context, r Release, candidates []candidate, maxLength int, cutoff time.Time) ([]candidate, error) {
+	resolver, _ := r.(ReleaseDateResolver)
+
+	filtered := []candidate{}
+	for i := len(candidates) - 1; i >= 0 && len(filtered) < maxLength; i-- {
+		c := candidates[i]
+
+		releasedAt := c.releasedAt
+		if releasedAt == nil && resolver != nil {
+			var err error
+			releasedAt, err = resolver.ResolveReleaseDate(ctx, c.raw)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		if releasedAt == nil || releasedAt.After(cutoff) {
+			continue
+		}
+
+		filtered = append(filtered, c)
+	}
+
+	// restore the ascending order.
+	slices.Reverse(filtered)
+	return filtered, nil
 }

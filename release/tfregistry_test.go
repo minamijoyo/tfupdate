@@ -481,4 +481,36 @@ func testTFRegistryReleaseResolveReleaseDate(t *testing.T, newRelease func(t *te
 			t.Errorf("unexpected error message: %s", err)
 		}
 	})
+
+	t.Run("List with minimum release age", func(t *testing.T) {
+		client := newClient(map[string]*time.Time{"0.3.0": nil, "0.2.0": nil, "0.1.0": nil})
+		r := newRelease(t, client)
+		now := publishedAt[0].Add(24 * time.Hour)
+
+		got, err := List(context.Background(), r, 5, false, 7*24*time.Hour, now)
+		if err != nil {
+			t.Fatalf("unexpected err: %s", err)
+		}
+		want := []string{"0.2.0"}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got = %#v, but want = %#v", got, want)
+		}
+		if client.v2Calls != 1 {
+			t.Errorf("got v2Calls = %d, but want = 1", client.v2Calls)
+		}
+
+		// The v2 API is not called if the minimum release age is disabled.
+		client.v2Calls = 0
+		got, err = List(context.Background(), r, 5, false, 0, now)
+		if err != nil {
+			t.Fatalf("unexpected err: %s", err)
+		}
+		want = []string{"0.1.0", "0.2.0", "0.3.0"}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got = %#v, but want = %#v", got, want)
+		}
+		if client.v2Calls != 0 {
+			t.Errorf("got v2Calls = %d, but want = 0", client.v2Calls)
+		}
+	})
 }

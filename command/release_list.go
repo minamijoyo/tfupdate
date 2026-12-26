@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/minamijoyo/tfupdate/release"
 	flag "github.com/spf13/pflag"
@@ -44,7 +45,7 @@ func (c *ReleaseListCommand) Run(args []string) int {
 		return 1
 	}
 
-	versions, err := release.List(context.Background(), r, c.maxLength, c.preRelease)
+	versions, err := release.List(context.Background(), r, c.maxLength, c.preRelease, 0, time.Now())
 	if err != nil {
 		c.UI.Error(err.Error())
 		return 1

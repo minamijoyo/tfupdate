@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/minamijoyo/tfupdate/release"
 	"github.com/minamijoyo/tfupdate/tfregistry"
@@ -49,7 +50,7 @@ func (c *OpenTofuCommand) Run(args []string) int {
 			return 1
 		}
 
-		v, err = release.Latest(context.Background(), r)
+		v, err = release.Latest(context.Background(), r, 0, time.Now())
 		if err != nil {
 			c.UI.Error(err.Error())
 			return 1
