@@ -35,6 +35,10 @@ func (c *mockTFRegistryClient) ListProviderVersions(_ context.Context, _ *tfregi
 	return nil, nil // dummy implementation as it's not used in tests
 }
 
+func (c *mockTFRegistryClient) ListModuleVersionsV2(_ context.Context, _ *tfregistry.ListModuleVersionsV2Request) (*tfregistry.ListModuleVersionsV2Response, error) {
+	return nil, nil // dummy implementation as it's not used in tests
+}
+
 func (c *mockTFRegistryClient) ListProviderVersionsV2(_ context.Context, _ *tfregistry.ListProviderVersionsV2Request) (*tfregistry.ListProviderVersionsV2Response, error) {
 	return nil, nil // dummy implementation as it's not used in tests
 }
