@@ -35,6 +35,10 @@ func (c *mockTFRegistryClient) ListProviderVersions(_ context.Context, _ *tfregi
 	return nil, nil // dummy implementation as it's not used in tests
 }
 
+func (c *mockTFRegistryClient) ListProviderVersionsV2(_ context.Context, _ *tfregistry.ListProviderVersionsV2Request) (*tfregistry.ListProviderVersionsV2Response, error) {
+	return nil, nil // dummy implementation as it's not used in tests
+}
+
 // newMockServer returns a new mock server for testing.
 func newMockServer() (*http.ServeMux, *url.URL) {
 	mux := http.NewServeMux()

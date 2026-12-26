@@ -15,6 +15,11 @@ type mockTFRegistryClient struct {
 	moduleRes   *tfregistry.ListModuleVersionsResponse
 	providerRes *tfregistry.ListProviderVersionsResponse
 	err         error
+
+	providerV2Res *tfregistry.ListProviderVersionsV2Response
+	v2Err         error
+	// v2Calls is the number of calls to the v2 API.
+	v2Calls int
 }
 
 var _ tfregistry.API = (*mockTFRegistryClient)(nil)
@@ -29,6 +34,11 @@ func (c *mockTFRegistryClient) ListProviderVersions(_ context.Context, _ *tfregi
 
 func (c *mockTFRegistryClient) ProviderPackageMetadata(_ context.Context, _ *tfregistry.ProviderPackageMetadataRequest) (*tfregistry.ProviderPackageMetadataResponse, error) {
 	return nil, nil // dummy implementation as it's not used in tests
+}
+
+func (c *mockTFRegistryClient) ListProviderVersionsV2(_ context.Context, _ *tfregistry.ListProviderVersionsV2Request) (*tfregistry.ListProviderVersionsV2Response, error) {
+	c.v2Calls++
+	return c.providerV2Res, c.v2Err
 }
 
 func TestNewTFRegistryModuleRelease(t *testing.T) {

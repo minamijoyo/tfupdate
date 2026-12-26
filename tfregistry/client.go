@@ -29,6 +29,7 @@ const (
 type API interface {
 	ModuleV1API
 	ProviderV1API
+	ProviderV2API
 }
 
 // Config is a set of configurations for TFRegistry client.
