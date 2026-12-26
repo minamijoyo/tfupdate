@@ -3,6 +3,7 @@ package tfregistry
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // ListModuleVersionsRequest is a request parameter for the ListModuleVersions API.
@@ -32,6 +33,9 @@ type ModuleVersions struct {
 type ModuleVersion struct {
 	// Version is the version string.
 	Version string `json:"version"`
+	// Discovered is the timestamp when the registry first indexed this version.
+	// This field is returned only by the OpenTofu Registry.
+	Discovered *time.Time `json:"discovered,omitempty"`
 }
 
 // ListModuleVersions returns all versions of a module for a single provider.
