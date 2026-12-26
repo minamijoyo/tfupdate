@@ -47,6 +47,7 @@ go mod download     # Alternative dependency download
 **Version Management** (`/release/`)
 - Integrations with GitHub, GitLab, Terraform Registry, OpenTofu Registry
 - `version.go` - Version parsing with `github.com/hashicorp/go-version`
+- `release.go` - Latest/List with an optional minimum release age filter based on release dates of each source
 
 **Registry Client** (`/tfregistry/`)
 - HTTP clients for Terraform and OpenTofu registries
@@ -77,6 +78,7 @@ GITHUB_TOKEN=<token>              # For private GitHub repositories
 GITLAB_TOKEN=<token>              # For GitLab repositories (with api permissions)
 GITLAB_BASE_URL=<url>             # For GitLab instances (default: https://gitlab.com/api/v4/)
 TFREGISTRY_BASE_URL=<url>         # For OpenTofu registry (set to https://registry.opentofu.org/)
+TFUPDATE_MIN_RELEASE_AGE=<age>    # Minimum release age for latest version resolution (e.g. 7d, 24h)
 ```
 
 ## Test Infrastructure

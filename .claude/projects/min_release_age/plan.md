@@ -421,6 +421,11 @@ map `CreatedAt *time.Time` directly to `ReleasedAt`.
 The two resolvers are nearly identical; share a small helper for the
 fetch-once cache if it reads naturally, but do not over-abstract.
 
+Implementation note: if at least one version in the v1 list response has
+`discovered`, a version without it is treated as a per-version data gap
+((nil, nil), no v2 request), instead of failing with the "not supported"
+error from a v2 404. This follows the fail-safe policy in 2.5.
+
 Feature detection instead of base-URL sniffing: whether `discovered` is
 present in the v1 response decides the path automatically. Never compare
 `BaseURL` against hard-coded hostnames.
