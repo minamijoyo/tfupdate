@@ -21,6 +21,8 @@ type ProviderCommand struct {
 	path        string
 	recursive   bool
 	ignorePaths []string
+	// minReleaseAge is a minimum release age for the latest version resolution.
+	minReleaseAge string
 }
 
 // Run runs the procedure of this command.
@@ -29,6 +31,7 @@ func (c *ProviderCommand) Run(args []string) int {
 	cmdFlags.StringVarP(&c.version, "version", "v", "latest", "A new version constraint")
 	cmdFlags.BoolVarP(&c.recursive, "recursive", "r", false, "Check a directory recursively")
 	cmdFlags.StringArrayVarP(&c.ignorePaths, "ignore-path", "i", []string{}, "A regular expression for path to ignore")
+	cmdFlags.StringVar(&c.minReleaseAge, "min-release-age", "", "A minimum release age for the latest version resolution")
 
 	if err := cmdFlags.Parse(args); err != nil {
 		c.UI.Error(fmt.Sprintf("failed to parse arguments: %s", err))
@@ -53,13 +56,21 @@ func (c *ProviderCommand) Run(args []string) int {
 		} else {
 			source = fmt.Sprintf("hashicorp/terraform-provider-%s", c.name)
 		}
+		// The minimum release age is applied only when resolving the latest
+		// version. If a version is explicitly specified, it is not checked.
+		minReleaseAge, err := resolveMinReleaseAge(c.minReleaseAge)
+		if err != nil {
+			c.UI.Error(err.Error())
+			return 1
+		}
+
 		r, err := newRelease("github", source)
 		if err != nil {
 			c.UI.Error(err.Error())
 			return 1
 		}
 
-		v, err = release.Latest(context.Background(), r, 0, time.Now())
+		v, err = release.Latest(context.Background(), r, minReleaseAge, time.Now())
 		if err != nil {
 			c.UI.Error(err.Error())
 			return 1
@@ -103,6 +114,11 @@ Options:
   -r  --recursive    Check a directory recursively (default: false)
   -i  --ignore-path  A regular expression for path to ignore
                      If you want to ignore multiple directories, set the flag multiple times.
+      --min-release-age
+                     A minimum release age for the latest version resolution (e.g. 7d, 24h)
+                     Versions released within this duration are not selected as the latest.
+                     It is ignored if the version is explicitly specified.
+                     It can also be set via the TFUPDATE_MIN_RELEASE_AGE environment variable.
 `
 	return strings.TrimSpace(helpText)
 }

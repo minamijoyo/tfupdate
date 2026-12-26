@@ -15,12 +15,15 @@ type ReleaseLatestCommand struct {
 	Meta
 	sourceType string
 	source     string
+	// minReleaseAge is a minimum release age for the latest version resolution.
+	minReleaseAge string
 }
 
 // Run runs the procedure of this command.
 func (c *ReleaseLatestCommand) Run(args []string) int {
 	cmdFlags := flag.NewFlagSet("release latest", flag.ContinueOnError)
 	cmdFlags.StringVarP(&c.sourceType, "source-type", "s", "github", "A type of release data source")
+	cmdFlags.StringVar(&c.minReleaseAge, "min-release-age", "", "A minimum release age for the latest version resolution")
 
 	if err := cmdFlags.Parse(args); err != nil {
 		c.UI.Error(fmt.Sprintf("failed to parse arguments: %s", err))
@@ -35,13 +38,19 @@ func (c *ReleaseLatestCommand) Run(args []string) int {
 
 	c.source = cmdFlags.Arg(0)
 
+	minReleaseAge, err := resolveMinReleaseAge(c.minReleaseAge)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return 1
+	}
+
 	r, err := newRelease(c.sourceType, c.source)
 	if err != nil {
 		c.UI.Error(err.Error())
 		return 1
 	}
 
-	v, err := release.Latest(context.Background(), r, 0, time.Now())
+	v, err := release.Latest(context.Background(), r, minReleaseAge, time.Now())
 	if err != nil {
 		c.UI.Error(err.Error())
 		return 1
@@ -78,6 +87,10 @@ Options:
                        - gitlab
                        - tfregistryModule
                        - tfregistryProvider
+      --min-release-age
+                     A minimum release age (e.g. 7d, 24h)
+                     Versions released within this duration are not selected as the latest.
+                     It can also be set via the TFUPDATE_MIN_RELEASE_AGE environment variable.
 `
 	return strings.TrimSpace(helpText)
 }

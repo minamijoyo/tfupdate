@@ -17,6 +17,8 @@ type ReleaseListCommand struct {
 	preRelease bool
 	sourceType string
 	source     string
+	// minReleaseAge is a minimum release age of versions to be listed.
+	minReleaseAge string
 }
 
 // Run runs the procedure of this command.
@@ -25,6 +27,7 @@ func (c *ReleaseListCommand) Run(args []string) int {
 	cmdFlags.IntVarP(&c.maxLength, "max-length", "n", 10, "the maximum length of list")
 	cmdFlags.BoolVar(&c.preRelease, "pre-release", false, "show pre-releases")
 	cmdFlags.StringVarP(&c.sourceType, "source-type", "s", "github", "A type of release data source")
+	cmdFlags.StringVar(&c.minReleaseAge, "min-release-age", "", "A minimum release age of versions to be listed")
 
 	if err := cmdFlags.Parse(args); err != nil {
 		c.UI.Error(fmt.Sprintf("failed to parse arguments: %s", err))
@@ -39,13 +42,19 @@ func (c *ReleaseListCommand) Run(args []string) int {
 
 	c.source = cmdFlags.Arg(0)
 
+	minReleaseAge, err := resolveMinReleaseAge(c.minReleaseAge)
+	if err != nil {
+		c.UI.Error(err.Error())
+		return 1
+	}
+
 	r, err := newRelease(c.sourceType, c.source)
 	if err != nil {
 		c.UI.Error(err.Error())
 		return 1
 	}
 
-	versions, err := release.List(context.Background(), r, c.maxLength, c.preRelease, 0, time.Now())
+	versions, err := release.List(context.Background(), r, c.maxLength, c.preRelease, minReleaseAge, time.Now())
 	if err != nil {
 		c.UI.Error(err.Error())
 		return 1
@@ -84,6 +93,10 @@ Options:
                        - tfregistryProvider
   -n  --max-length   The maximum length of list.
       --pre-release  Show pre-releases. (default: false)
+      --min-release-age
+                     A minimum release age (e.g. 7d, 24h)
+                     Versions released within this duration are not listed.
+                     It can also be set via the TFUPDATE_MIN_RELEASE_AGE environment variable.
 `
 	return strings.TrimSpace(helpText)
 }
