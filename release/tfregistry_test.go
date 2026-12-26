@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/davecgh/go-spew/spew"
 	"github.com/minamijoyo/tfupdate/tfregistry"
@@ -177,11 +178,37 @@ func TestNewTFRegistryProviderRelease(t *testing.T) {
 }
 
 func TestTFRegistryModuleReleaseListReleases(t *testing.T) {
+	discovered := time.Date(2026, 11, 25, 14, 57, 26, 866042160, time.UTC)
 	cases := []struct {
 		client *mockTFRegistryClient
-		want   []string
+		want   []ReleaseInfo
 		ok     bool
 	}{
+		{
+			client: &mockTFRegistryClient{
+				moduleRes: &tfregistry.ListModuleVersionsResponse{
+					Modules: []tfregistry.ModuleVersions{
+						{
+							Versions: []tfregistry.ModuleVersion{
+								{Version: "0.3.0", Discovered: &discovered},
+								{Version: "0.2.0"},
+							},
+						},
+					},
+				},
+				err: nil,
+			},
+			want: []ReleaseInfo{{Version: "0.3.0", ReleasedAt: &discovered}, {Version: "0.2.0"}},
+			ok:   true,
+		},
+		{
+			client: &mockTFRegistryClient{
+				moduleRes: &tfregistry.ListModuleVersionsResponse{},
+				err:       nil,
+			},
+			want: []ReleaseInfo{},
+			ok:   true,
+		},
 		{
 			client: &mockTFRegistryClient{
 				moduleRes: &tfregistry.ListModuleVersionsResponse{
@@ -197,7 +224,7 @@ func TestTFRegistryModuleReleaseListReleases(t *testing.T) {
 				},
 				err: nil,
 			},
-			want: []string{"0.3.0", "0.2.0", "0.1.0"},
+			want: []ReleaseInfo{{Version: "0.3.0"}, {Version: "0.2.0"}, {Version: "0.1.0"}},
 			ok:   true,
 		},
 		{
@@ -230,17 +257,31 @@ func TestTFRegistryModuleReleaseListReleases(t *testing.T) {
 		}
 
 		if !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("(*TFRegistryModuleRelease).ListReleases() with r = %s returns %s, but want = %s", spew.Sdump(r), got, tc.want)
+			t.Errorf("(*TFRegistryModuleRelease).ListReleases() with r = %s returns %s, but want = %s", spew.Sdump(r), spew.Sdump(got), spew.Sdump(tc.want))
 		}
 	}
 }
 
 func TestTFRegistryProviderReleaseListReleases(t *testing.T) {
+	discovered := time.Date(2026, 5, 13, 9, 26, 44, 792889269, time.UTC)
 	cases := []struct {
 		client *mockTFRegistryClient
-		want   []string
+		want   []ReleaseInfo
 		ok     bool
 	}{
+		{
+			client: &mockTFRegistryClient{
+				providerRes: &tfregistry.ListProviderVersionsResponse{
+					Versions: []tfregistry.ProviderVersion{
+						{Version: "0.3.0", Discovered: &discovered},
+						{Version: "0.2.0"},
+					},
+				},
+				err: nil,
+			},
+			want: []ReleaseInfo{{Version: "0.3.0", ReleasedAt: &discovered}, {Version: "0.2.0"}},
+			ok:   true,
+		},
 		{
 			client: &mockTFRegistryClient{
 				providerRes: &tfregistry.ListProviderVersionsResponse{
@@ -252,7 +293,7 @@ func TestTFRegistryProviderReleaseListReleases(t *testing.T) {
 				},
 				err: nil,
 			},
-			want: []string{"0.3.0", "0.2.0", "0.1.0"},
+			want: []ReleaseInfo{{Version: "0.3.0"}, {Version: "0.2.0"}, {Version: "0.1.0"}},
 			ok:   true,
 		},
 		{
@@ -285,7 +326,7 @@ func TestTFRegistryProviderReleaseListReleases(t *testing.T) {
 		}
 
 		if !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("(*NewTFRegistryProviderRelease).ListReleases() with r = %s returns %s, but want = %s", spew.Sdump(r), got, tc.want)
+			t.Errorf("(*NewTFRegistryProviderRelease).ListReleases() with r = %s returns %s, but want = %s", spew.Sdump(r), spew.Sdump(got), spew.Sdump(tc.want))
 		}
 	}
 }

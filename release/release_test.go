@@ -5,17 +5,41 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 )
 
+// mockRelease is a mock Release implementation.
 type mockRelease struct {
 	versions []string
-	err      error
+	// releasedAt is a map of versions to release dates.
+	// The release date of a version not in the map is unknown.
+	releasedAt map[string]time.Time
+	err        error
 }
 
 var _ Release = (*mockRelease)(nil)
 
-func (r *mockRelease) ListReleases(ctx context.Context) ([]string, error) { // nolint revive unused-parameter
-	return r.versions, r.err
+func (r *mockRelease) ListReleases(ctx context.Context) ([]ReleaseInfo, error) { // nolint revive unused-parameter
+	if r.err != nil {
+		return nil, r.err
+	}
+
+	infos := newMockReleaseInfos(r.versions)
+	for i, info := range infos {
+		if releasedAt, ok := r.releasedAt[info.Version]; ok {
+			infos[i].ReleasedAt = &releasedAt
+		}
+	}
+	return infos, nil
+}
+
+// newMockReleaseInfos returns a list of ReleaseInfo without release dates.
+func newMockReleaseInfos(versions []string) []ReleaseInfo {
+	infos := []ReleaseInfo{}
+	for _, v := range versions {
+		infos = append(infos, ReleaseInfo{Version: v})
+	}
+	return infos
 }
 
 func TestLatest(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/davecgh/go-spew/spew"
 	"github.com/xanzy/go-gitlab"
@@ -144,9 +145,10 @@ func TestNewGitLabRelease(t *testing.T) {
 // Test of GitLabRelease.List(ctx context.Context, maxLength int)
 func TestGitLabReleaseListReleases(t *testing.T) {
 	tagv := []string{"v0.3.0", "v0.2.0", "v0.1.0"}
+	createdAt := time.Date(2026, 12, 16, 11, 20, 35, 903000000, time.UTC)
 	cases := []struct {
 		client *mockGitLabClient
-		want   []string
+		want   []ReleaseInfo
 		ok     bool
 	}{
 		{
@@ -159,7 +161,19 @@ func TestGitLabReleaseListReleases(t *testing.T) {
 				response: &gitlab.Response{},
 				err:      nil,
 			},
-			want: []string{"0.3.0", "0.2.0", "0.1.0"},
+			want: []ReleaseInfo{{Version: "0.3.0"}, {Version: "0.2.0"}, {Version: "0.1.0"}},
+			ok:   true,
+		},
+		{
+			client: &mockGitLabClient{
+				projectReleases: []*gitlab.Release{
+					{TagName: tagv[0], CreatedAt: &createdAt},
+					{TagName: tagv[1]},
+				},
+				response: &gitlab.Response{},
+				err:      nil,
+			},
+			want: []ReleaseInfo{{Version: "0.3.0", ReleasedAt: &createdAt}, {Version: "0.2.0"}},
 			ok:   true,
 		},
 		{
@@ -197,7 +211,7 @@ func TestGitLabReleaseListReleases(t *testing.T) {
 		}
 
 		if !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("(*GitLabRelease).ListReleases() with r = %s returns %s, but want = %s", spew.Sdump(r), got, tc.want)
+			t.Errorf("(*GitLabRelease).ListReleases() with r = %s returns %s, but want = %s", spew.Sdump(r), spew.Sdump(got), spew.Sdump(tc.want))
 		}
 	}
 }

@@ -3,12 +3,24 @@ package release
 import (
 	"context"
 	"errors"
+	"time"
 )
+
+// ReleaseInfo holds a version string and its release timestamp.
+type ReleaseInfo struct { // nolint revive exported
+	// Version is a raw version string as returned by the data source.
+	// For tag-based sources, a `v` prefix is already stripped.
+	Version string
+
+	// ReleasedAt is the timestamp when the version was released.
+	// It is nil if the data source does not provide it in the list response.
+	ReleasedAt *time.Time
+}
 
 // Release is an interface which provides version information of a module or provider.
 type Release interface {
-	// ListReleases returns a list of unsorted all releases including pre-release.
-	ListReleases(ctx context.Context) ([]string, error)
+	// ListReleases returns an unsorted list of all releases, including pre-releases.
+	ListReleases(ctx context.Context) ([]ReleaseInfo, error)
 }
 
 // Latest returns the latest release.
@@ -38,15 +50,13 @@ func List(ctx context.Context, r Release, maxLength int, preRelease bool) ([]str
 		return nil, err
 	}
 
-	versions := toVersions(res)
-	sorted := sortVersions(versions)
-	rels := sorted
+	rels := sortCandidates(toCandidates(res))
 
 	if !preRelease {
-		rels = excludePreReleases(sorted)
+		rels = excludePreReleases(rels)
 	}
 
-	releases := fromVersions(rels)
+	releases := fromCandidates(rels)
 	start := len(releases) - minInt(maxLength, len(releases))
 	return releases[start:], nil
 }

@@ -54,8 +54,11 @@ func NewTFRegistryModuleRelease(source string, config tfregistry.Config) (Releas
 	}, nil
 }
 
-// ListReleases returns a list of unsorted all releases including pre-release.
-func (r *TFRegistryModuleRelease) ListReleases(ctx context.Context) ([]string, error) {
+// ListReleases returns an unsorted list of all releases, including pre-releases.
+// The release date is the time when the registry first indexed the version.
+// It is returned only by the OpenTofu Registry. For other registries, the
+// release date is not set.
+func (r *TFRegistryModuleRelease) ListReleases(ctx context.Context) ([]ReleaseInfo, error) {
 	req := &tfregistry.ListModuleVersionsRequest{
 		Namespace: r.namespace,
 		Name:      r.name,
@@ -69,15 +72,15 @@ func (r *TFRegistryModuleRelease) ListReleases(ctx context.Context) ([]string, e
 
 	// Extract versions from the response
 	if len(response.Modules) == 0 {
-		return []string{}, nil
+		return []ReleaseInfo{}, nil
 	}
 
-	versions := []string{}
+	infos := []ReleaseInfo{}
 	for _, version := range response.Modules[0].Versions {
-		versions = append(versions, version.Version)
+		infos = append(infos, ReleaseInfo{Version: version.Version, ReleasedAt: version.Discovered})
 	}
 
-	return versions, nil
+	return infos, nil
 }
 
 // TFRegistryProviderRelease is a release implementation which provides version information with TFRegistryProvider Release.
@@ -122,8 +125,11 @@ func NewTFRegistryProviderRelease(source string, config tfregistry.Config) (Rele
 	}, nil
 }
 
-// ListReleases returns a list of unsorted all releases including pre-release.
-func (r *TFRegistryProviderRelease) ListReleases(ctx context.Context) ([]string, error) {
+// ListReleases returns an unsorted list of all releases, including pre-releases.
+// The release date is the time when the registry first indexed the version.
+// It is returned only by the OpenTofu Registry. For other registries, the
+// release date is not set.
+func (r *TFRegistryProviderRelease) ListReleases(ctx context.Context) ([]ReleaseInfo, error) {
 	req := &tfregistry.ListProviderVersionsRequest{
 		Namespace: r.namespace,
 		Type:      r.providerType,
@@ -135,10 +141,10 @@ func (r *TFRegistryProviderRelease) ListReleases(ctx context.Context) ([]string,
 	}
 
 	// Extract versions from the response
-	versions := []string{}
+	infos := []ReleaseInfo{}
 	for _, version := range response.Versions {
-		versions = append(versions, version.Version)
+		infos = append(infos, ReleaseInfo{Version: version.Version, ReleasedAt: version.Discovered})
 	}
 
-	return versions, nil
+	return infos, nil
 }

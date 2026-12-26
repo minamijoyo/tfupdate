@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/davecgh/go-spew/spew"
 	"github.com/google/go-github/v28/github"
@@ -150,9 +151,11 @@ func TestNewGitHubRelease(t *testing.T) {
 
 func TestGitHubReleaseListReleases(t *testing.T) {
 	tagv := []string{"v0.3.0", "v0.2.0", "v0.1.0"}
+	publishedAt := time.Date(2026, 12, 2, 13, 43, 10, 0, time.UTC)
+	createdAt := time.Date(2026, 12, 2, 12, 53, 23, 0, time.UTC)
 	cases := []struct {
 		client *mockGitHubClient
-		want   []string
+		want   []ReleaseInfo
 		ok     bool
 	}{
 		{
@@ -165,7 +168,20 @@ func TestGitHubReleaseListReleases(t *testing.T) {
 				response: &github.Response{},
 				err:      nil,
 			},
-			want: []string{"0.3.0", "0.2.0", "0.1.0"},
+			want: []ReleaseInfo{{Version: "0.3.0"}, {Version: "0.2.0"}, {Version: "0.1.0"}},
+			ok:   true,
+		},
+		{
+			// A draft release has no published date.
+			client: &mockGitHubClient{
+				repositoryReleases: []*github.RepositoryRelease{
+					{TagName: &tagv[0], CreatedAt: &github.Timestamp{Time: createdAt}},
+					{TagName: &tagv[1], CreatedAt: &github.Timestamp{Time: createdAt}, PublishedAt: &github.Timestamp{Time: publishedAt}},
+				},
+				response: &github.Response{},
+				err:      nil,
+			},
+			want: []ReleaseInfo{{Version: "0.3.0"}, {Version: "0.2.0", ReleasedAt: &publishedAt}},
 			ok:   true,
 		},
 		{
@@ -203,7 +219,7 @@ func TestGitHubReleaseListReleases(t *testing.T) {
 		}
 
 		if !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("(*GitHubRelease).ListReleases() with r = %s returns %s, but want = %s", spew.Sdump(r), got, tc.want)
+			t.Errorf("(*GitHubRelease).ListReleases() with r = %s returns %s, but want = %s", spew.Sdump(r), spew.Sdump(got), spew.Sdump(tc.want))
 		}
 	}
 }

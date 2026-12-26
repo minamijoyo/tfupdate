@@ -107,9 +107,12 @@ func NewGitLabRelease(source string, config GitLabConfig) (*GitLabRelease, error
 	}, nil
 }
 
-// ListReleases returns a list of unsorted all releases including pre-release.
-func (r *GitLabRelease) ListReleases(ctx context.Context) ([]string, error) {
-	versions := []string{}
+// ListReleases returns an unsorted list of all releases, including pre-releases.
+// The release date is the time when the release was created. It is set by
+// GitLab. We intentionally do not use the released_at attribute, because the
+// publisher can set it to an arbitrary date.
+func (r *GitLabRelease) ListReleases(ctx context.Context) ([]ReleaseInfo, error) {
+	infos := []ReleaseInfo{}
 	opt := &gitlab.ListReleasesOptions{
 		PerPage: 100, // max
 	}
@@ -122,8 +125,11 @@ func (r *GitLabRelease) ListReleases(ctx context.Context) ([]string, error) {
 		}
 
 		for _, release := range releases {
-			v := tagNameToVersion(release.TagName)
-			versions = append(versions, v)
+			info := ReleaseInfo{
+				Version:    tagNameToVersion(release.TagName),
+				ReleasedAt: release.CreatedAt,
+			}
+			infos = append(infos, info)
 		}
 		if resp.NextPage == 0 {
 			break
@@ -131,5 +137,5 @@ func (r *GitLabRelease) ListReleases(ctx context.Context) ([]string, error) {
 		opt.Page = resp.NextPage
 	}
 
-	return versions, nil
+	return infos, nil
 }
