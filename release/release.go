@@ -23,6 +23,17 @@ type Release interface {
 	ListReleases(ctx context.Context) ([]ReleaseInfo, error)
 }
 
+// ReleaseDateResolver is an optional interface for a Release implementation
+// which cannot always return release dates in ListReleases and needs an
+// additional request to resolve them.
+type ReleaseDateResolver interface { // nolint revive exported
+	// ResolveReleaseDate returns the release date of a given version.
+	// The version must be a raw version string returned by ListReleases.
+	// It returns (nil, nil) if the date is unknown for this version.
+	// The caller then treats the version as not yet eligible.
+	ResolveReleaseDate(ctx context.Context, version string) (*time.Time, error)
+}
+
 // Latest returns the latest release.
 // Note that GetLatestRelease API in GitHub and GitLab returns the most recent
 // release, which doesn't mean the latest stable release. I'm not sure if it also
