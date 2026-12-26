@@ -16,10 +16,21 @@ eligible as the "latest" version, we mitigate supply chain attacks where
 malware is injected into a new release of a dependency (the ecosystem usually
 detects and yanks such releases within days).
 
-Reference: OpenTofu is considering the same feature
-(https://github.com/opentofu/opentofu/issues/3990), and the OpenTofu Registry
+Reference: OpenTofu is considering the same feature. The OpenTofu Registry
 added a `discovered` timestamp field to its API for this purpose
-(https://github.com/opentofu/registry/pull/4113).
+(https://github.com/opentofu/registry/pull/4113). Upstream status as of
+2026-12-25:
+
+- Modules: https://github.com/opentofu/opentofu/issues/3990 is open
+  (accepted, needs-rfc). A module RFC PR (opentofu/opentofu#4444) was closed
+  without being merged.
+- Providers: https://github.com/opentofu/opentofu/issues/4950 was opened
+  after the HashiCorp CI incident (HCSEC-2026-64, December 2026). The
+  maintainers' draft idea is a `cooldown_period = "7d"` setting based on the
+  registry `discovered` timestamp.
+
+Nothing is released in OpenTofu yet. Our `7d` format and the use of
+`discovered` are consistent with that direction.
 
 ### User-visible behavior
 
@@ -73,7 +84,9 @@ These decisions were made with the repository owner. Do not re-litigate them.
 
 ## 3. Investigation Results: Release Date Availability per Source
 
-All findings below were verified against the live APIs on 2026-07-06.
+All findings below were first verified against the live APIs on 2026-07-06
+and re-verified on 2026-12-25 (GitHub, both registries). The codebase was also
+re-checked on 2026-12-25: nothing relevant to this plan changed since July.
 
 ### 3.1 github
 
@@ -99,6 +112,13 @@ The `github.RepositoryRelease` struct already has
   GitLab API allows the publisher to set `released_at` to an arbitrary past
   date ("historical releases"), which would let an attacker bypass the
   waiting period entirely.
+- Re-verified live on 2026-12-25 (gitlab-org/gitlab-runner and a private
+  test project): `created_at` is present on every release, and it equals
+  `released_at` (within a few milliseconds) for ordinary releases.
+- Known limitation (accepted): "upcoming" releases (`released_at` in the
+  future, `upcoming_release: true`) are not distinguished, because the
+  pinned client has no such fields. They are treated like any other release
+  based on `created_at`.
 - Note: the pinned dependency `xanzy/go-gitlab v0.20.1` has only
   `CreatedAt *time.Time` in its `Release` struct (no `ReleasedAt` field), so
   `created_at` is also the only option implementation-wise. Do not upgrade
@@ -156,8 +176,9 @@ Response is JSON:API format:
   a HashiCorp-registry-specific API used by the registry web UI. It is stable
   in practice. The OpenTofu registry returns 404 for it (that is fine; the
   OpenTofu path uses `discovered` and never needs v2).
-- Verified that `included` contains ALL versions in one response
-  (16/16 for hashicorp/null; hashicorp/aws with 505 versions also returns all).
+- Verified that `included` contains ALL versions in one response with no
+  pagination links (18/18 for hashicorp/null as of 2026-12-25; hashicorp/aws
+  lists 518 versions). Confirm the large case again in the smoke tests (8).
 - Only 1 extra API call, and only when min-release-age is active and dates
   were not already available from v1.
 
@@ -173,24 +194,50 @@ GET https://registry.opentofu.org/v1/modules/terraform-aws-modules/vpc/aws/versi
 
 Same backfill caveat as 3.3. No extra API call needed.
 
-**Terraform Registry**: the v1 versions list has NO timestamps, but the
-module version detail endpoint has `published_at`. Verified live:
+**Terraform Registry**: the v1 versions list has NO timestamps. However, the
+v2 API provides `published-at` for all versions in a single request, in the
+same way as providers. Verified live on 2026-12-25:
 
 ```
-GET https://registry.terraform.io/v1/modules/{namespace}/{name}/{provider}/{version}
--> {..., "version": "5.8.1", "published_at": "2025-06-19T11:07:38.4453Z", ...}
+GET https://registry.terraform.io/v2/modules/{namespace}/{name}/{provider}?include=module-versions
 ```
 
-- Requires ONE request PER version -> must be fetched lazily, only for the
-  versions actually inspected by the filter (see algorithm in 5.2), with
-  caching per version.
-- Caveat (document it, do not "fix" it): `published_at` appears to be the
+Response is JSON:API format:
+
+```json
+{
+  "data": { "type": "modules", "id": "23", "attributes": {...},
+            "relationships": {"module-versions": {"data": [...]}} },
+  "included": [
+    { "type": "module-versions", "id": "308680",
+      "attributes": { "version": "5.8.1",
+                      "created-at": "2024-04-26T15:21:06Z",
+                      "published-at": "2025-06-19T11:07:38Z",
+                      "updated-at": "2025-06-19T11:07:38Z", ... } },
+    ...
+  ]
+}
+```
+
+- Parse only the `included` array: entries with `"type": "module-versions"`,
+  reading `attributes.version` and `attributes["published-at"]`.
+- `included` contains all versions in one response with no pagination links
+  (about 247 for terraform-aws-modules/vpc/aws). Only 1 extra API call.
+- Use `published-at`, NOT `created-at`. It is not confirmed that `created-at`
+  is set server-side, and `published-at` is never earlier than `created-at`,
+  so it is the conservative choice.
+- Caveat (document it, do not "fix" it): `published-at` appears to be the
   registry (re-)ingestion time, which can be much later than the actual
-  release (observed: vpc 5.8.1, git tag from 2024-05, `published_at`
+  release (observed: vpc 5.8.1, released 2024-04, `published-at`
   2025-06-19). The error direction is "looks newer than reality", which is
   conservative/safe for a waiting period.
-- The OpenTofu registry returns 404 for this detail endpoint, but the
+- Like the provider v2 API, this is an undocumented HashiCorp-registry-specific
+  API. The OpenTofu registry does not implement the v2 API (404), but the
   OpenTofu path never needs it (dates come from `discovered`).
+- Rejected alternative: the documented per-version detail endpoint
+  `GET /v1/modules/{namespace}/{name}/{provider}/{version}` also has
+  `published_at` (same value), but it needs one request per version and each
+  response is very large (about 528KB for vpc 5.8.1).
 
 ### 3.5 Summary table
 
@@ -201,7 +248,7 @@ GET https://registry.terraform.io/v1/modules/{namespace}/{name}/{provider}/{vers
 | tfregistryProvider | OpenTofu | `discovered` from existing v1 call | 0 |
 | tfregistryProvider | Terraform | v2 API `published-at` | 1 |
 | tfregistryModule | OpenTofu | `discovered` from existing v1 call | 0 |
-| tfregistryModule | Terraform | per-version detail `published_at` | lazy, per inspected version |
+| tfregistryModule | Terraform | v2 API `published-at` | 1 |
 
 ## 4. Design
 
@@ -237,9 +284,10 @@ type Release interface {
 }
 ```
 
-Add an optional capability interface for sources that need per-version lazy
-date resolution (only `TFRegistryModuleRelease` and
-`TFRegistryProviderRelease` implement it):
+Add an optional capability interface for sources that cannot always return
+dates in the list response and need an extra request to resolve them (only
+`TFRegistryModuleRelease` and `TFRegistryProviderRelease` implement it; both
+fetch the v2 API once on the first call and answer from a cache afterwards):
 
 ```go
 // ReleaseDateResolver is an optional interface for a Release implementation
@@ -255,8 +303,9 @@ type ReleaseDateResolver interface {
 
 Error semantics for the resolver:
 - Network/HTTP-level failures: return an error (propagated, command fails).
-- Per-version data gap (e.g. detail endpoint 404, missing field): return
-  (nil, nil) -> the version is excluded by the fail-safe policy.
+- Per-version data gap (e.g. the version is missing from the v2 response, or
+  its `published-at` is missing): return (nil, nil) -> the version is
+  excluded by the fail-safe policy.
 - Whole-source unsupported (e.g. v2 API 404 on an unknown registry): return
   a descriptive error such as:
   `the registry does not provide release dates, so --min-release-age is not supported for this registry`.
@@ -304,8 +353,10 @@ New pipeline (keep output format identical):
    called with the exact version string of the data source, not the
    normalized `v.String()` (e.g. "1.2" normalizes to "1.2.0" and would break
    registry URL paths).
-3. Sort ascending by `v` (existing `version.Collection` sort; make it stable
-   with respect to the paired data).
+3. Sort ascending by `v`, keeping the paired data together. The existing
+   `sort.Sort(version.Collection(...))` works only on bare versions, so use
+   `slices.SortStableFunc` on the candidate structs with `v.Compare`
+   (go.mod is on Go 1.25, so `slices` and the built-in `min` are available).
 4. Drop pre-releases unless `preRelease` (existing logic).
 5. If `minReleaseAge > 0`, compute `cutoff := now.Add(-minReleaseAge)` and
    walk candidates from NEWEST to OLDEST, collecting versions that pass,
@@ -325,9 +376,9 @@ New pipeline (keep output format identical):
 6. If `minReleaseAge == 0`, keep the existing "last maxLength" slicing
    untouched.
 
-Walking newest-to-oldest and stopping at maxLength keeps the number of lazy
-`ResolveReleaseDate` calls minimal (for `Latest`, typically 1 + number of
-too-new versions).
+The resolver is called only when filtering is active and a date is missing
+from the list response, so the extra v2 request never happens for sources
+that already return dates (GitHub, GitLab, OpenTofu Registry).
 
 Also update `Latest`'s "no releases found" error path: it now also triggers
 when all versions were filtered out by age. Improve the message when
@@ -360,12 +411,15 @@ map `CreatedAt *time.Time` directly to `ReleasedAt`.
 
 **release/tfregistry.go** (`TFRegistryModuleRelease`):
 - `ListReleases`: map `ModuleVersion.Discovered` (new field) to `ReleasedAt`.
-- Implement `ReleaseDateResolver`:
-  - Per-version call to the new `GetModuleVersion` client method (see 4.5),
-    reading `published_at`. Cache results per version on the struct
-    (`map[string]*time.Time`).
-  - Detail endpoint non-200 (e.g. 404) -> (nil, nil) with a `log.Printf("[DEBUG] ...")`,
-    NOT an error (fail-safe per-version gap).
+- Implement `ReleaseDateResolver` in the same way as the provider:
+  - On first call, fetch the v2 API once via the new `ListModuleVersionsV2`
+    client method (see 4.5), build a `map[string]time.Time` keyed by the raw
+    version string, and cache it on the struct.
+  - v2 request returns 404 -> the "not supported for this registry" error.
+  - Versions missing from the map -> (nil, nil).
+
+The two resolvers are nearly identical; share a small helper for the
+fetch-once cache if it reads naturally, but do not over-abstract.
 
 Feature detection instead of base-URL sniffing: whether `discovered` is
 present in the v1 response decides the path automatically. Never compare
@@ -430,33 +484,35 @@ Expose a clean response type (e.g.
 building / status check / decode pattern of the existing methods. Note the
 query string: `newRequest` currently only joins paths; set
 `req.URL.RawQuery = "include=provider-versions"` after building, or extend
-the helper. Return a typed error or sentinel the caller can distinguish for
-404 (e.g. include the status code in the error and add
-`ErrProviderVersionsV2NotSupported`; simplest: return a dedicated error value
-when StatusCode == 404).
+the helper. Return a sentinel error the caller can distinguish when
+StatusCode == 404: a single `ErrV2NotSupported` shared with
+`ListModuleVersionsV2` below.
 
 Document in comments that this is an undocumented HashiCorp registry API not
 part of the provider registry protocol, and that OpenTofu Registry does not
 implement it.
 
-**New client method: GetModuleVersion** (new file or in module_versions.go;
-new method on a `ModuleV1API` interface):
+**New client method: ListModuleVersionsV2** (new file
+`tfregistry/module_versions_v2.go`, plus a new `ModuleV2API` interface added
+to the `API` interface in client.go). Mirror `ListProviderVersionsV2`:
 
 ```go
-// GetModuleVersionRequest: Namespace, Name, Provider, Version (all required).
-// GET /v1/modules/{namespace}/{name}/{provider}/{version}
-type GetModuleVersionResponse struct {
-    Version     string     `json:"version"`
-    PublishedAt *time.Time `json:"published_at"`
-}
+const moduleV2Service = "/v2/modules/"
+
+// ListModuleVersionsV2Request: Namespace, Name, Provider (all required).
+// GET /v2/modules/{namespace}/{name}/{provider}?include=module-versions
 ```
 
-For 404, return a distinguishable error or (nil-ish) result so the release
-layer can apply the per-version fail-safe (recommended: return a dedicated
-sentinel error `ErrModuleVersionNotFound` on 404; other non-200 -> generic error).
+Filter `included` entries to `Type == "module-versions"` and expose
+`ListModuleVersionsV2Response{Versions []ModuleVersionV2}` with
+`ModuleVersionV2{Version string; PublishedAt *time.Time}`. Use the same 404
+handling as the provider method (a dedicated sentinel error, e.g. a shared
+`ErrV2NotSupported`), and the same comment about the API being undocumented.
+The raw JSON:API response types and the decoding of `included` can be shared
+between the two methods.
 
 **Interface bookkeeping**: adding methods to the `tfregistry.API` interface
-(via `ProviderV2API` and the extended `ModuleV1API`) breaks every mock that
+(via `ProviderV2API` and `ModuleV2API`) breaks every mock that
 asserts `var _ tfregistry.API = (*mock)(nil)`. Update ALL of them:
 - `release/tfregistry_test.go` (`mockTFRegistryClient`)
 - `lock/mock.go` (`mockTFRegistryClient`)
@@ -529,8 +585,10 @@ Follow existing table-driven patterns in each package.
 - gitlab_test.go: same for CreatedAt.
 - tfregistry_test.go: provider list mapping from Discovered; provider
   resolver via mocked v2 (populate map; 404 -> "not supported" error);
-  module list mapping; module resolver detail fetch, caching (call count),
-  404 -> (nil, nil).
+  module list mapping; module resolver via mocked v2 (populate map; 404 ->
+  "not supported" error). For both resolvers, assert that v2 is fetched only
+  once across multiple calls (call count) and that a version missing from the
+  response yields (nil, nil).
 
 ### tfregistry package
 
@@ -542,12 +600,15 @@ Use the existing `newMockServer`/`newTestClient` httptest helpers:
   ignored), missing published-at -> nil, 404 -> sentinel error, validation
   errors for empty Namespace/Type. Assert the request path and the
   `include=provider-versions` query.
-- `GetModuleVersion`: happy path, 404 sentinel, validation errors.
+- `ListModuleVersionsV2`: same cases as `ListProviderVersionsV2` (type
+  `module-versions`, the `include=module-versions` query, validation errors
+  for empty Namespace/Name/Provider).
 
 ### command package
 
-Follow whatever flag-parsing tests exist; at minimum test
-`resolveMinReleaseAge` precedence (flag over env; use `t.Setenv`).
+The command package has no test files today. Create `command/meta_test.go`
+and test `resolveMinReleaseAge`: precedence (flag over env; use `t.Setenv`),
+both empty -> 0, and invalid values -> error.
 
 ## 6. Documentation
 
@@ -555,13 +616,16 @@ Follow whatever flag-parsing tests exist; at minimum test
   `--min-release-age  Minimum release age. Versions released within this duration are not selected as the latest (e.g. 7d, 24h). Can also be set via TFUPDATE_MIN_RELEASE_AGE. Ignored when an explicit version is specified.`
   (adjust wording per command).
 - README.md:
-  - Add `--min-release-age` to the option tables/sections of the affected
-    commands.
-  - Add `TFUPDATE_MIN_RELEASE_AGE` to the environment variables section.
+  - Update the pasted `--help` outputs of the 5 affected commands so that
+    they match the new Help() text. (The pasted `release list` help is
+    already missing the `--pre-release` line; fix it at the same time.)
+  - README has no dedicated environment variables section; environment
+    variables are described in prose inside each command section. Describe
+    `TFUPDATE_MIN_RELEASE_AGE` in the new section below.
   - Add a short "Minimum release age" section explaining: purpose (supply
     chain attack mitigation), which timestamp is used per source
     (GitHub `published_at`, GitLab `created_at`, OpenTofu Registry
-    `discovered`, Terraform Registry `published-at` / module `published_at`),
+    `discovered`, Terraform Registry v2 API `published-at`),
     and the caveats: registry timestamps reflect indexing time and can be
     later than the actual release (safe direction); OpenTofu `discovered` is
     backfilled to 2026-04-21 for older versions; explicit version pinning
@@ -599,6 +663,11 @@ TFUPDATE_MIN_RELEASE_AGE=7d bin/tfupdate release latest --source-type=github has
    GitHub releases page) must be skipped, and the newest version older than
    the window must be selected. With a very large value (e.g. `36500d`),
    expect the "no releases found" error mentioning the minimum release age.
+   Also confirm that the Terraform Registry v2 responses are complete for
+   large cases: `release list -n 1000 --pre-release` with a small
+   `--min-release-age` (e.g. `1m`) must return the same number of versions as
+   without the flag, for both `hashicorp/aws` (tfregistryProvider) and
+   `terraform-aws-modules/vpc/aws` (tfregistryModule).
 5. New code has thorough unit test coverage (aim >85% per CLAUDE.md).
 
 ## 9. Suggested Commit Order (TDD)
@@ -606,7 +675,7 @@ TFUPDATE_MIN_RELEASE_AGE=7d bin/tfupdate release latest --source-type=github has
 1. release: add ParseMinReleaseAge with tests.
 2. tfregistry: add Discovered fields with tests (fixtures gain `discovered`).
 3. tfregistry: add ListProviderVersionsV2 with tests.
-4. tfregistry: add GetModuleVersion with tests; update mocks in lock/ and
+4. tfregistry: add ListModuleVersionsV2 with tests; update mocks in lock/ and
    release/ test files.
 5. release: change Release interface to []ReleaseInfo; update all four
    implementations and their tests (dates mapped, no filtering yet).
