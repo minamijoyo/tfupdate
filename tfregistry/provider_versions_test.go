@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestListProviderVersions(t *testing.T) {
+	discovered := time.Date(2026, 5, 13, 9, 26, 44, 792889269, time.UTC)
+	backfilled := time.Date(2026, 4, 21, 0, 0, 0, 0, time.UTC)
 	cases := []struct {
 		desc string
 		req  *ListProviderVersionsRequest
@@ -53,6 +56,22 @@ func TestListProviderVersions(t *testing.T) {
 							{OS: "darwin", Arch: "amd64"},
 						},
 					},
+				},
+			},
+		},
+		{
+			desc: "with discovered (OpenTofu Registry)",
+			req: &ListProviderVersionsRequest{
+				Namespace: "hashicorp",
+				Type:      "null",
+			},
+			ok:   true,
+			code: 200,
+			res:  `{"versions": [{"version": "3.3.0", "discovered": "2026-05-13T09:26:44.792889269Z"}, {"version": "3.2.4", "discovered": "2026-04-21T00:00:00Z"}]}`,
+			want: &ListProviderVersionsResponse{
+				Versions: []ProviderVersion{
+					{Version: "3.3.0", Discovered: &discovered},
+					{Version: "3.2.4", Discovered: &backfilled},
 				},
 			},
 		},

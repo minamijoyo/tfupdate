@@ -92,6 +92,11 @@ Options:
   -r  --recursive    Check a directory recursively (default: false)
   -i  --ignore-path  A regular expression for path to ignore
                      If you want to ignore multiple directories, set the flag multiple times.
+      --min-release-age
+                     A minimum release age for the latest version resolution (e.g. 7d, 24h)
+                     Versions released within this duration are not selected as the latest.
+                     It is ignored if the version is explicitly specified.
+                     It can also be set via the TFUPDATE_MIN_RELEASE_AGE environment variable.
 ```
 
 If you have `main.tf` like the following:
@@ -161,6 +166,11 @@ Options:
   -r  --recursive    Check a directory recursively (default: false)
   -i  --ignore-path  A regular expression for path to ignore
                      If you want to ignore multiple directories, set the flag multiple times.
+      --min-release-age
+                     A minimum release age for the latest version resolution (e.g. 7d, 24h)
+                     Versions released within this duration are not selected as the latest.
+                     It is ignored if the version is explicitly specified.
+                     It can also be set via the TFUPDATE_MIN_RELEASE_AGE environment variable.
 ```
 
 If you have `main.tf` like the following:
@@ -201,6 +211,11 @@ Options:
   -r  --recursive    Check a directory recursively (default: false)
   -i  --ignore-path  A regular expression for path to ignore
                      If you want to ignore multiple directories, set the flag multiple times.
+      --min-release-age
+                     A minimum release age for the latest version resolution (e.g. 7d, 24h)
+                     Versions released within this duration are not selected as the latest.
+                     It is ignored if the version is explicitly specified.
+                     It can also be set via the TFUPDATE_MIN_RELEASE_AGE environment variable.
 ```
 
 ```
@@ -356,6 +371,10 @@ Options:
                        - gitlab
                        - tfregistryModule
                        - tfregistryProvider
+      --min-release-age
+                     A minimum release age (e.g. 7d, 24h)
+                     Versions released within this duration are not selected as the latest.
+                     It can also be set via the TFUPDATE_MIN_RELEASE_AGE environment variable.
 ```
 
 ```
@@ -396,6 +415,11 @@ Options:
                        - tfregistryModule
                        - tfregistryProvider
   -n  --max-length   The maximum length of list.
+      --pre-release  Show pre-releases. (default: false)
+      --min-release-age
+                     A minimum release age (e.g. 7d, 24h)
+                     Versions released within this duration are not listed.
+                     It can also be set via the TFUPDATE_MIN_RELEASE_AGE environment variable.
 ```
 
 ```
@@ -545,6 +569,38 @@ The tfupdate lock command parses the `required_providers` block in your configur
 To skip terraform init, we assume that all dependencies are pinned to a specific version in the required_providers block of the root module. Note that version constraint expressions or indirect dependencies via modules are not supported and ignored.
 
 If the registry supports h1 hash values, as in the public OpenTofu Registry, omitting the platform will record hash values for all platforms without downloading binaries.
+
+## Minimum release age
+
+A newly published release may contain malicious code injected by a supply chain attack, and such a release is usually detected and removed within a few days. To reduce the risk, you can set a waiting period before a new release is treated as the latest with the `--min-release-age` option or the `TFUPDATE_MIN_RELEASE_AGE` environment variable. The option takes precedence over the environment variable.
+
+```
+$ tfupdate terraform --min-release-age=7d ./
+$ tfupdate provider aws --min-release-age=7d ./
+$ tfupdate release latest --min-release-age=7d hashicorp/terraform
+
+$ export TFUPDATE_MIN_RELEASE_AGE=7d
+$ tfupdate opentofu ./
+```
+
+The value is a number of days such as `7d`, or a duration such as `72h` or `1h30m`. If it is not set, the feature is disabled.
+
+It is supported by the `terraform`, `opentofu`, `provider`, `release latest` and `release list` commands. Some notes:
+
+- It is applied only when tfupdate resolves the latest version. If you explicitly specify a version with `-v (--version)`, it is not checked, so that you can apply a security patch immediately.
+- If no release is old enough, the command fails with an error instead of falling back to a newer release.
+- A release whose release date is unknown, such as a draft release on GitHub, is never selected.
+
+The release date depends on the release data source. tfupdate uses a timestamp recorded on the server side, not one that the publisher can freely set:
+
+| source type | release date |
+| --- | --- |
+| github | When the release was published (`published_at`). |
+| gitlab | When the release was created (`created_at`). Note that `released_at` is not used because the publisher can set it to an arbitrary date. |
+| tfregistryProvider / tfregistryModule (OpenTofu Registry) | When the registry first indexed the version (`discovered`). Versions indexed before 2026-04-21 are recorded as 2026-04-21. |
+| tfregistryProvider / tfregistryModule (Terraform Registry) | When the version was published to the registry (`published-at`). It can be later than the actual release date if the registry re-indexed the version. This uses an undocumented API of the public Terraform Registry, which requires one additional request. |
+
+For other registries that provide neither of them, the `--min-release-age` option is not supported and results in an error.
 
 ## Keep your dependencies up-to-date
 

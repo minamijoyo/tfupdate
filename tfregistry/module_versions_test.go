@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestListModuleVersions(t *testing.T) {
+	discovered := time.Date(2026, 11, 25, 14, 57, 26, 866042160, time.UTC)
+	backfilled := time.Date(2026, 4, 21, 0, 0, 0, 0, time.UTC)
 	cases := []struct {
 		desc string
 		req  *ListModuleVersionsRequest
@@ -34,6 +37,27 @@ func TestListModuleVersions(t *testing.T) {
 							{Version: "2.22.0"},
 							{Version: "2.23.0"},
 							{Version: "2.24.0"},
+						},
+					},
+				},
+			},
+		},
+		{
+			desc: "with discovered (OpenTofu Registry)",
+			req: &ListModuleVersionsRequest{
+				Namespace: "terraform-aws-modules",
+				Name:      "vpc",
+				Provider:  "aws",
+			},
+			ok:   true,
+			code: 200,
+			res:  `{"modules": [{"versions": [{"version": "6.9.0", "discovered": "2026-11-25T14:57:26.86604216Z"}, {"version": "6.6.1", "discovered": "2026-04-21T00:00:00Z"}]}]}`,
+			want: &ListModuleVersionsResponse{
+				Modules: []ModuleVersions{
+					{
+						Versions: []ModuleVersion{
+							{Version: "6.9.0", Discovered: &discovered},
+							{Version: "6.6.1", Discovered: &backfilled},
 						},
 					},
 				},

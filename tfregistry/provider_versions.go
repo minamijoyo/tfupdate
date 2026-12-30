@@ -3,6 +3,7 @@ package tfregistry
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // ListProviderVersionsRequest is a request parameter for ListProviderVersions API.
@@ -27,6 +28,9 @@ type ProviderVersion struct {
 	Protocols []string `json:"protocols,omitempty"`
 	// Platforms is a list of supported platforms.
 	Platforms []ProviderPlatform `json:"platforms,omitempty"`
+	// Discovered is the timestamp when the registry first indexed this version.
+	// This field is returned only by the OpenTofu Registry.
+	Discovered *time.Time `json:"discovered,omitempty"`
 }
 
 // ProviderPlatform represents a platform supported by a provider version.

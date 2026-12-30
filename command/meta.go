@@ -2,6 +2,7 @@ package command
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/kelseyhightower/envconfig"
 	"github.com/minamijoyo/tfupdate/release"
@@ -17,6 +18,23 @@ type Meta struct {
 
 	// Fs is an afero filesystem.
 	Fs afero.Fs
+}
+
+// resolveMinReleaseAge determines the minimum release age from a value of the
+// command line flag and the environment variable. The flag takes precedence.
+// It returns 0 if neither is set, which means disabled.
+func resolveMinReleaseAge(flagValue string) (time.Duration, error) {
+	v := flagValue
+	if v == "" {
+		var env Env
+		err := envconfig.Process("", &env)
+		if err != nil {
+			return 0, fmt.Errorf("failed to fetch environment variables: %s", err)
+		}
+		v = env.MinReleaseAge
+	}
+
+	return release.ParseMinReleaseAge(v)
 }
 
 // newRelease is a factory method which returns a Release implementation.

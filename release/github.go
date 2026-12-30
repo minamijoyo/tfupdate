@@ -122,9 +122,14 @@ func NewGitHubRelease(source string, config GitHubConfig) (Release, error) {
 	}, nil
 }
 
-// ListReleases returns a list of unsorted all releases including pre-release.
-func (r *GitHubRelease) ListReleases(ctx context.Context) ([]string, error) {
-	versions := []string{}
+// ListReleases returns an unsorted list of all releases, including pre-releases.
+// The release date is the time when the release was published. It is set by
+// GitHub and cannot be backdated. We intentionally do not use the creation
+// time, because it reflects the date of the commit, which can be arbitrarily
+// set by the author. A draft release is not published yet, so its release date
+// is unknown.
+func (r *GitHubRelease) ListReleases(ctx context.Context) ([]ReleaseInfo, error) {
+	infos := []ReleaseInfo{}
 	opt := &github.ListOptions{
 		PerPage: 100, // max
 	}
@@ -137,8 +142,14 @@ func (r *GitHubRelease) ListReleases(ctx context.Context) ([]string, error) {
 		}
 
 		for _, release := range releases {
-			v := tagNameToVersion(*release.TagName)
-			versions = append(versions, v)
+			info := ReleaseInfo{
+				Version: tagNameToVersion(*release.TagName),
+			}
+			if release.PublishedAt != nil {
+				publishedAt := release.PublishedAt.Time
+				info.ReleasedAt = &publishedAt
+			}
+			infos = append(infos, info)
 		}
 		if resp.NextPage == 0 {
 			break
@@ -146,5 +157,5 @@ func (r *GitHubRelease) ListReleases(ctx context.Context) ([]string, error) {
 		opt.Page = resp.NextPage
 	}
 
-	return versions, nil
+	return infos, nil
 }

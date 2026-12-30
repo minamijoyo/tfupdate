@@ -28,7 +28,9 @@ const (
 // This abstraction layer is needed for testing with mock.
 type API interface {
 	ModuleV1API
+	ModuleV2API
 	ProviderV1API
+	ProviderV2API
 }
 
 // Config is a set of configurations for TFRegistry client.

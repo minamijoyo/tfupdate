@@ -18,4 +18,9 @@ type Env struct {
 	// Defaults to the public Terraform registry.
 	// To use the public OpenTofu registry, set this to `https://registry.opentofu.org/`.
 	TFRegistryBaseURL string `envconfig:"TFREGISTRY_BASE_URL" default:"https://registry.terraform.io/"`
+	// MinReleaseAge is a minimum release age for the latest version resolution.
+	// Versions released within this duration are not treated as the latest.
+	// The --min-release-age flag takes precedence over this.
+	// e.g. 7d, 24h
+	MinReleaseAge string `envconfig:"TFUPDATE_MIN_RELEASE_AGE"`
 }
