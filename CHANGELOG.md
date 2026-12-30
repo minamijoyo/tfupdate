@@ -1,5 +1,7 @@
 ## master (Unreleased)
 
+## 0.11.0 (2026/12/30)
+
 NEW FEATURES:
 
 * Add --min-release-age flag to mitigate supply chain attacks ([#175](https://github.com/minamijoyo/tfupdate/pull/175))
